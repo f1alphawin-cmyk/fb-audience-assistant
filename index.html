@@ -1,0 +1,161 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1877f2">
+<title>FB Audience Assistant</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;color:#172033}
+header{background:#1877f2;color:white;padding:25px 18px}
+main{padding:16px;max-width:650px;margin:auto}
+.card{background:white;padding:16px;border-radius:12px;margin-bottom:14px}
+h2{font-size:17px}
+input,select,button{width:100%;padding:12px;margin:7px 0;box-sizing:border-box;border-radius:8px;border:1px solid #ddd;font-size:15px}
+button{background:#1877f2;color:white;border:0;font-weight:bold}
+.secondary{background:#e8f1ff;color:#1459b8}
+.person{padding:12px;border-bottom:1px solid #eee;overflow-wrap:anywhere}
+small{color:#64748b}
+.notice{font-size:12px;background:#fff4d6;padding:12px;border-radius:8px}
+.stats{display:flex;gap:8px}
+.stats div{flex:1;background:#e8f1ff;padding:12px;border-radius:8px;text-align:center;font-size:12px}
+.stats strong{display:block;font-size:22px}
+</style>
+</head>
+<body>
+<header>
+<h2>FB Audience Assistant</h2>
+<p>Audience discovery and invitation manager</p>
+</header>
+<main>
+<div class="notice">This tool organizes permitted audience records. It does not scrape private Facebook data or automatically send invitations.</div>
+
+<div class="card">
+<h2>Dashboard</h2>
+<div class="stats">
+<div><strong id="total">0</strong>Total</div>
+<div><strong id="eligible">0</strong>Eligible</div>
+<div><strong id="invited">0</strong>Invited</div>
+</div>
+</div>
+
+<div class="card">
+<h2>Facebook Pages</h2>
+<input id="sourcePage" placeholder="Source Page name">
+<input id="destinationPage" placeholder="Destination Page name">
+<button onclick="savePages()">Save Pages</button>
+</div>
+
+<div class="card">
+<h2>Add Audience Member</h2>
+<input id="name" placeholder="Person's name">
+<input id="profile" placeholder="Facebook profile URL">
+<select id="source">
+<option value="">How was this person found?</option>
+<option>User-submitted / opted in</option>
+<option>Permitted Page interaction</option>
+<option>Other permitted source</option>
+</select>
+<input id="permission" placeholder="Permission / basis for keeping this record">
+<button onclick="addPerson()">Add Person</button>
+</div>
+
+<div class="card">
+<h2>Audience Records</h2>
+<input id="search" placeholder="Search audience..." oninput="render()">
+<div id="people">No records yet.</div>
+<button class="secondary" onclick="exportCSV()">Export CSV</button>
+</div>
+</main>
+
+<script>
+let people=JSON.parse(localStorage.getItem("fb_people")||"[]");
+
+function save(){
+localStorage.setItem("fb_people",JSON.stringify(people));
+render();
+}
+
+function savePages(){
+localStorage.setItem("fb_pages",JSON.stringify({
+source:document.getElementById("sourcePage").value,
+destination:document.getElementById("destinationPage").value
+}));
+alert("Pages saved!");
+}
+
+function addPerson(){
+let name=document.getElementById("name").value.trim();
+let profile=document.getElementById("profile").value.trim();
+let source=document.getElementById("source").value;
+let permission=document.getElementById("permission").value.trim();
+
+if(!name||!source||!permission){
+alert("Complete the name, source and permission fields.");
+return;
+}
+if(profile&&!/^https:\/\/(www\.)?facebook\.com\//i.test(profile)){
+alert("Enter a valid Facebook profile URL.");
+return;
+}
+if(profile&&people.some(p=>p.profile.toLowerCase()===profile.toLowerCase())){
+alert("This profile already exists.");
+return;
+}
+
+people.push({id:Date.now(),name,profile,source,permission,status:"Needs review"});
+save();
+document.getElementById("name").value="";
+document.getElementById("profile").value="";
+document.getElementById("source").value="";
+document.getElementById("permission").value="";
+}
+
+function updateStatus(id,status){
+let p=people.find(x=>x.id===id);
+if(p){p.status=status;save();}
+}
+
+function removePerson(id){
+if(confirm("Delete this record?")){
+people=people.filter(x=>x.id!==id);
+save();
+}
+}
+
+function render(){
+let q=document.getElementById("search").value.toLowerCase();
+let filtered=people.filter(p=>(p.name+" "+p.profile+" "+p.status).toLowerCase().includes(q));
+document.getElementById("total").textContent=people.length;
+document.getElementById("eligible").textContent=people.filter(p=>p.status==="Eligible").length;
+document.getElementById("invited").textContent=people.filter(p=>p.status==="Invited manually").length;
+
+document.getElementById("people").innerHTML=filtered.length?filtered.map(p=>`
+<div class="person">
+<strong>${escapeHTML(p.name)}</strong><br>
+<small>${escapeHTML(p.profile)}</small>
+<select onchange="updateStatus(${p.id},this.value)">
+${["Needs review","Eligible","Invited manually","Not eligible","Do not contact"].map(s=>`<option ${p.status===s?"selected":""}>${s}</option>`).join("")}
+</select>
+<button class="secondary" onclick="removePerson(${p.id})">Delete</button>
+</div>`).join(""):"No matching records.";
+}
+
+function escapeHTML(s){
+return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function exportCSV(){
+let csv="Name,Profile,Source,Permission,Status\n"+people.map(p=>[p.name,p.profile,p.source,p.permission,p.status].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
+let a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+a.download="facebook-audience.csv";
+a.click();
+URL.revokeObjectURL(a.href);
+}
+
+render();
+</script>
+</body>
+</html>
